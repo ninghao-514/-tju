@@ -28,6 +28,17 @@ const RATE_MAP = {
   fast: "偏快",
 };
 
+const SCENARIO_MAP = {
+  emotional_companion: "情感陪伴与疏导",
+  pressure_interview: "压力面试模拟",
+  dorm_communication: "寝室非暴力沟通",
+};
+
+function translateScenario(val) {
+  if (!val) return "情感陪伴与疏导";
+  return SCENARIO_MAP[String(val).trim()] || val;
+}
+
 function translateEmotion(val) {
   if (!val) return "平静";
   const key = String(val).trim().toLowerCase();
@@ -42,7 +53,6 @@ function translateRate(val) {
 
 const els = {
   statusBadge: document.getElementById("statusBadge"),
-  scenarioSelect: document.getElementById("scenarioSelect"),
   modeBtns: document.querySelectorAll(".mode-btn"),
   resetBtn: document.getElementById("resetBtn"),
   chatMessages: document.getElementById("chatMessages"),
@@ -57,6 +67,7 @@ const els = {
   inspRate: document.getElementById("inspRate"),
   inspDuration: document.getElementById("inspDuration"),
   inspCues: document.getElementById("inspCues"),
+  inspScenario: document.getElementById("inspScenario"),
   inspMode: document.getElementById("inspMode"),
   inspStrategy: document.getElementById("inspStrategy"),
   inspInstruct: document.getElementById("inspInstruct"),
@@ -110,9 +121,11 @@ function appendAssistantMessage(data) {
   const div = document.createElement("div");
   div.className = "msg msg-ai";
   const modeLabel = data.llm.mode === "advanced" ? "高情商模式" : "基础对照模式";
+  const scenarioLabel = translateScenario(data.llm.scenario);
   div.innerHTML = `
     <div class="msg-meta">
       <span class="pill">${modeLabel}</span>
+      <span class="pill">场景：${escapeHtml(scenarioLabel)}</span>
       <span class="pill">策略：${escapeHtml(data.llm.strategy)}</span>
     </div>
     <div>${escapeHtml(data.llm.reply_text)}</div>
@@ -129,6 +142,7 @@ function updateInspector(data) {
   els.inspDuration.textContent = `${data.asr.duration_sec} 秒`;
   els.inspCues.textContent = data.asr.paralinguistic_cues || "--";
 
+  els.inspScenario.textContent = translateScenario(data.llm.scenario);
   els.inspMode.textContent = data.llm.mode === "advanced" ? "高情商模式" : "基础对照模式";
   els.inspStrategy.textContent = data.llm.strategy;
   els.inspInstruct.textContent = data.llm.tts_instruct;
@@ -151,7 +165,7 @@ async function sendVoiceBlob(blob) {
   formData.append("audio", blob, "recording.webm");
   formData.append("session_id", state.sessionId);
   formData.append("mode", state.mode);
-  formData.append("scenario", els.scenarioSelect.value);
+  formData.append("scenario", "auto");
 
   els.recordBtnText.textContent = "处理中...";
   els.recordBtn.disabled = true;
@@ -252,7 +266,7 @@ els.textForm.addEventListener("submit", async (e) => {
     session_id: state.sessionId,
     text,
     mode: state.mode,
-    scenario: els.scenarioSelect.value,
+    scenario: "auto",
   };
   const userBubble = appendUserMessage({ text });
 

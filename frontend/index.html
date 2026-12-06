@@ -16,15 +16,6 @@
       <div class="controls-bar">
         <span id="statusBadge" class="badge badge-demo">检测服务中...</span>
 
-        <label class="select-group">
-          <span>场景</span>
-          <select id="scenarioSelect">
-            <option value="emotional_companion">情感陪伴与疏导</option>
-            <option value="pressure_interview">压力面试模拟</option>
-            <option value="dorm_communication">寝室非暴力沟通</option>
-          </select>
-        </label>
-
         <div class="mode-toggle" role="group" aria-label="对话模式切换">
           <button type="button" class="mode-btn active" data-mode="advanced">高情商模式</button>
           <button type="button" class="mode-btn" data-mode="baseline">基础对照模式</button>
@@ -92,6 +83,10 @@
 
         <div class="card">
           <h3>回应策略与语气控制</h3>
+          <div class="metric-row">
+            <span>识别场景</span>
+            <strong id="inspScenario" class="tag">--</strong>
+          </div>
           <div class="metric-row">
             <span>当前模式</span>
             <strong id="inspMode">--</strong>

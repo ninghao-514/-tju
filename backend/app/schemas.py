@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 
 DialogueMode = Literal["baseline", "advanced"]
-ScenarioType = Literal["emotional_companion", "pressure_interview", "dorm_communication"]
+ScenarioType = Literal["auto", "emotional_companion", "pressure_interview", "dorm_communication"]
 
 
 class ASRResult(BaseModel):
@@ -65,4 +65,4 @@ class TextChatRequest(BaseModel):
     emotion: Optional[str] = None
     speech_rate: Optional[str] = None
     mode: DialogueMode = "advanced"
-    scenario: ScenarioType = "emotional_companion"
+    scenario: ScenarioType = "auto"

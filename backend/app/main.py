@@ -63,7 +63,7 @@ async def chat_voice(
     audio: UploadFile = File(...),
     session_id: str = Form("default"),
     mode: DialogueMode = Form("advanced"),
-    scenario: ScenarioType = Form("emotional_companion"),
+    scenario: ScenarioType = Form("auto"),
 ):
     """端到端语音对话接口：接收音频文件，串联 ASR → LLM → TTS 并返回全链路结果。"""
     t0 = time.perf_counter()

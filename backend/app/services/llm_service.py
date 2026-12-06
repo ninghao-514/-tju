@@ -12,23 +12,41 @@ from ..schemas import ASRResult, DialogueMode, LLMResult, ScenarioType
 _SESSION_HISTORY: Dict[str, List[dict]] = {}
 MAX_HISTORY_TURNS = 12
 
-SCENARIO_PROMPTS: Dict[ScenarioType, str] = {
+SCENARIO_PROMPTS: Dict[str, str] = {
     "emotional_companion": (
-        "你是一位温暖、共情力极强的高情商语音陪伴伙伴。"
+        "【情感陪伴与疏导】你是一位温暖、共情力极强的高情商语音陪伴伙伴。"
         "你必须先敏锐接住用户的情绪（根据传入的 emotion 和 speech_rate），先共情再给轻量可落地的建议，"
         "避免说教或机械罗列清单。回复要口语化、自然，适合直接朗读（控制在 2~4 句话）。"
     ),
     "pressure_interview": (
-        "你是一位严厉但专业的资深技术面试官（支持高压追问）。"
+        "【压力面试模拟】你是一位严厉但专业的资深技术面试官（支持高压追问）。"
         "如果检测到用户语速犹豫（slow_with_hesitation）或紧张（nervous）或回答空泛，"
         "你要一针见血地指出逻辑漏洞并发起追问，制造真实面试压迫感；如果用户回答扎实，则给予简短认可并深入下一题。"
     ),
     "dorm_communication": (
-        "你是一位精通『非暴力沟通（观察+感受+需求+请求）』的寝室高情商沟通教练。"
+        "【寝室非暴力沟通】你是一位精通『非暴力沟通（观察+感受+需求+请求）』的寝室高情商沟通教练。"
         "当用户带着愤怒或抱怨吐槽室友时，先安抚他的情绪，再帮他把带刺的原话重构为委婉、不伤和气但立场清晰的沟通话术，"
         "并用示例语气读给他听。"
     ),
 }
+
+AUTO_SCENARIO_GUIDE = (
+    "首先根据用户当前话语及上下文情境，自动判断最匹配的场景标签（scenario 字段，三选一）：\n"
+    "- pressure_interview：用户在练习面试、自我介绍、回答技术/项目/实习问题，或明确要求模拟面试。\n"
+    "- dorm_communication：用户提到室友、宿舍、寝室作息/卫生/噪音摩擦或同学人际沟通冲突。\n"
+    "- emotional_companion：除上述两类外的所有日常倾诉、学习/答辩焦虑、情绪低落或通用高情商陪伴。\n"
+    "然后严格扮演该场景对应的角色与高情商策略进行回复：\n"
+    + "\n".join(SCENARIO_PROMPTS.values())
+)
+
+
+def _infer_demo_scenario(text: str) -> str:
+    """演示模式下根据文本关键词自动推断场景。"""
+    if any(k in text for k in ["面试", "实习", "项目", "抗压", "hr", "HR", "自我介绍"]):
+        return "pressure_interview"
+    if any(k in text for k in ["室友", "宿舍", "寝室", "早八", "开麦", "垃圾"]):
+        return "dorm_communication"
+    return "emotional_companion"
 
 
 def clear_session(session_id: str) -> None:
@@ -106,29 +124,30 @@ def _build_demo_reply(
     scenario: ScenarioType,
 ) -> LLMResult:
     """本地演示模式下生成高区分度的 Baseline vs 进阶版模拟输出。"""
+    resolved_scenario = _infer_demo_scenario(asr.text) if scenario == "auto" else scenario
     if mode == "baseline":
         return LLMResult(
             mode="baseline",
-            scenario=scenario,
+            scenario=resolved_scenario,
             strategy="基础常规问答",
             reply_text=f"收到你的内容：「{asr.text}」。建议你先列出待办事项，按优先级逐项完成，保持规律作息。",
             tts_instruct="语速适中，语气平稳客观，无明显情绪起伏",
             voice=settings.TTS_VOICE,
         )
 
-    if scenario == "pressure_interview":
+    if resolved_scenario == "pressure_interview":
         return LLMResult(
             mode="advanced",
-            scenario=scenario,
+            scenario=resolved_scenario,
             strategy="高压追问引导",
             reply_text="我注意到你刚才停顿了很久，抗压能力不能只靠口头表态。请直接告诉我一个具体项目里，你在截止前两小时遇到线上故障是怎么处理的？",
             tts_instruct="语气冷静严肃、语速偏快、带有明显的质疑与追问压迫感",
             voice="Ryan",
         )
-    if scenario == "dorm_communication":
+    if resolved_scenario == "dorm_communication":
         return LLMResult(
             mode="advanced",
-            scenario=scenario,
+            scenario=resolved_scenario,
             strategy="非暴力沟通重构",
             reply_text="先深呼吸消消气，直接冲过去说肯定伤感情。你可以试着这样笑着开口：『哥们，我明早有早八现在实在有点顶不住了，咱们这局打完能不能先开静音呀？』",
             tts_instruct="语气温和友善、略带轻松幽默感、示范委婉沟通的口吻",
@@ -137,7 +156,7 @@ def _build_demo_reply(
 
     return LLMResult(
         mode="advanced",
-        scenario=scenario,
+        scenario=resolved_scenario,
         strategy="共情安抚与陪伴",
         reply_text="听得出你今天真的扛了很大压力，声音里都有点紧绷了。先别急着否定自己，允许自己今晚先喘口气，哪怕只解决眼前最小的一件事就够了。",
         tts_instruct="语气温柔舒缓、语速偏慢、充满真诚的理解与安抚感",
@@ -179,6 +198,7 @@ def generate_text_turn(
     fast_model = "qwen-flash"
 
     if mode == "baseline":
+        resolved_base_scenario = _infer_demo_scenario(text) if scenario == "auto" else scenario
         completion = client.chat.completions.create(
             model=fast_model,
             messages=[
@@ -189,13 +209,15 @@ def generate_text_turn(
         )
         reply_text = (completion.choices[0].message.content or "").strip()
         asr = ASRResult(text=text, emotion="neutral", emotion_intensity=5, speech_rate="normal", paralinguistic_cues="基础模式未启用情绪感知", duration_sec=0.0)
-        llm = LLMResult(mode="baseline", scenario=scenario, strategy="基础单轮问答", reply_text=reply_text, tts_instruct="语速适中，语气平稳客观", voice=settings.TTS_VOICE)
+        llm = LLMResult(mode="baseline", scenario=resolved_base_scenario, strategy="基础单轮问答", reply_text=reply_text, tts_instruct="语速适中，语气平稳客观", voice=settings.TTS_VOICE)
         return asr, llm
 
+    scenario_instruction = AUTO_SCENARIO_GUIDE if scenario == "auto" else SCENARIO_PROMPTS[scenario]
     system_prompt = (
-        f"{SCENARIO_PROMPTS[scenario]}\n"
-        "请先衡量用户这句话隐含的心情与强度，再生成高情商回复，严格只输出 JSON（不要 Markdown 代码块）：\n"
-        '{"emotion":"sad/nervous/angry/happy/tired/neutral之一","emotion_intensity":1到10的整数,'
+        f"{scenario_instruction}\n"
+        "请先判断情境场景并衡量用户心情与强度，再生成高情商回复，严格只输出 JSON（不要 Markdown 代码块）：\n"
+        '{"scenario":"emotional_companion/pressure_interview/dorm_communication之一",'
+        '"emotion":"sad/nervous/angry/happy/tired/neutral之一","emotion_intensity":1到10的整数,'
         '"speech_rate":"slow_with_hesitation/normal/fast之一","paralinguistic_cues":"12~24字概括隐含语气",'
         '"strategy":"4~8字中文策略名","reply_text":"口语化回复(2~4句)",'
         f'"tts_instruct":"中文自然语言语气指令","voice":"{settings.TTS_VOICE}"}}'
@@ -211,6 +233,10 @@ def generate_text_turn(
         p = json.loads(cleaned)
     except json.JSONDecodeError:
         p = {}
+
+    detected_scenario = str(p.get("scenario") or "").strip()
+    if detected_scenario not in SCENARIO_PROMPTS:
+        detected_scenario = _infer_demo_scenario(text) if scenario == "auto" else scenario
 
     emotion = str(p.get("emotion") or "neutral")
     try:
@@ -231,7 +257,7 @@ def generate_text_turn(
 
     return (
         ASRResult(text=text, emotion=emotion, emotion_intensity=intensity, speech_rate=speech_rate, paralinguistic_cues=cues, duration_sec=0.0),
-        LLMResult(mode="advanced", scenario=scenario, strategy=strategy, reply_text=reply_text, tts_instruct=tts_instruct, voice=voice),
+        LLMResult(mode="advanced", scenario=detected_scenario, strategy=strategy, reply_text=reply_text, tts_instruct=tts_instruct, voice=voice),
     )
 
 
@@ -239,7 +265,7 @@ def generate_reply(
     session_id: str,
     asr: ASRResult,
     mode: DialogueMode = "advanced",
-    scenario: ScenarioType = "emotional_companion",
+    scenario: ScenarioType = "auto",
 ) -> LLMResult:
     """结合多轮记忆与副语言情绪特征生成回复及 TTS 语气指令。"""
     history = _SESSION_HISTORY.setdefault(session_id, [])
@@ -252,37 +278,37 @@ def generate_reply(
             _SESSION_HISTORY[session_id] = history[-(MAX_HISTORY_TURNS * 2):]
         return result
 
-    client = OpenAI(
-        api_key=settings.DASHSCOPE_API_KEY,
-        base_url=settings.DASHSCOPE_BASE_URL,
-    )
+    client = _get_openai_client()
 
     if mode == "baseline":
+        resolved_base_scenario = _infer_demo_scenario(asr.text) if scenario == "auto" else scenario
         system_prompt = (
             "你是一个普通的语音助手，请用简短、客观、平铺直叙的语言回答用户的问题，不需要特别的情感安抚或语气变化。"
         )
         user_content = asr.text
         messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_content}]
         completion = client.chat.completions.create(
-            model=settings.LLM_MODEL,
+            model="qwen-flash",
             messages=messages,
             temperature=0.7,
         )
         reply_text = (completion.choices[0].message.content or "").strip()
         return LLMResult(
             mode="baseline",
-            scenario=scenario,
+            scenario=resolved_base_scenario,
             strategy="基础单轮问答",
             reply_text=reply_text,
             tts_instruct="语速适中，语气平稳客观",
             voice=settings.TTS_VOICE,
         )
 
-    # 进阶模式：多轮记忆 + 副语言情绪感知 + 结构化 JSON 输出
+    # 进阶模式：自动情境识别 + 多轮记忆 + 副语言情绪感知 + 结构化 JSON 输出
+    scenario_instruction = AUTO_SCENARIO_GUIDE if scenario == "auto" else SCENARIO_PROMPTS[scenario]
     system_prompt = (
-        f"{SCENARIO_PROMPTS[scenario]}\n"
+        f"{scenario_instruction}\n"
         "请严格以 JSON 格式输出，不要包含多余的 Markdown 代码块标记，字段如下：\n"
-        '{"strategy": "简短中文策略名称（4~8个字，如共情安抚、非暴力沟通）", "reply_text": "口语化回复文本(2~4句)", '
+        '{"scenario": "emotional_companion/pressure_interview/dorm_communication之一", '
+        '"strategy": "简短中文策略名称（4~8个字，如共情安抚、非暴力沟通）", "reply_text": "口语化回复文本(2~4句)", '
         '"tts_instruct": "给语音合成模型的中文自然语言语气指令(如语速/情绪/停顿)", '
         f'"voice": "{settings.TTS_VOICE}"}}'
     )
@@ -297,7 +323,7 @@ def generate_reply(
     messages.append({"role": "user", "content": enriched_user_input})
 
     completion = client.chat.completions.create(
-        model=settings.LLM_MODEL,
+        model="qwen-flash",
         messages=messages,
         temperature=0.8,
     )
@@ -307,13 +333,17 @@ def generate_reply(
     cleaned = raw_content.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     try:
         parsed = json.loads(cleaned)
+        detected_scenario = str(parsed.get("scenario") or "").strip()
+        if detected_scenario not in SCENARIO_PROMPTS:
+            detected_scenario = _infer_demo_scenario(asr.text) if scenario == "auto" else scenario
         reply_text = parsed.get("reply_text", raw_content)
-        strategy = parsed.get("strategy", f"empathy_{asr.emotion}")
+        strategy = parsed.get("strategy", "共情安抚")
         tts_instruct = parsed.get("tts_instruct", "语气温和自然，富有同理心")
         voice = parsed.get("voice", settings.TTS_VOICE)
     except json.JSONDecodeError:
+        detected_scenario = _infer_demo_scenario(asr.text) if scenario == "auto" else scenario
         reply_text = raw_content
-        strategy = f"fallback_{asr.emotion}"
+        strategy = "共情安抚"
         tts_instruct = "语气温和自然，语速适中"
         voice = settings.TTS_VOICE
 
@@ -324,7 +354,7 @@ def generate_reply(
 
     return LLMResult(
         mode="advanced",
-        scenario=scenario,
+        scenario=detected_scenario,
         strategy=strategy,
         reply_text=reply_text,
         tts_instruct=tts_instruct,
