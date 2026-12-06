@@ -7,6 +7,8 @@ const state = {
   audioChunks: [],
   timerHandle: null,
   seconds: 0,
+  currentAudio: null,
+  abortController: null,
 };
 
 const EMOTION_MAP = {
@@ -58,6 +60,7 @@ const els = {
   chatMessages: document.getElementById("chatMessages"),
   recordBtn: document.getElementById("recordBtn"),
   recordBtnText: document.getElementById("recordBtnText"),
+  bargeInBtn: document.getElementById("bargeInBtn"),
   cancelRecordBtn: document.getElementById("cancelRecordBtn"),
   recordTimer: document.getElementById("recordTimer"),
   textForm: document.getElementById("textForm"),
@@ -116,8 +119,33 @@ function appendUserMessage(asr) {
   return div;
 }
 
+function stopAssistantSpeech(markInterrupted = true) {
+  if (state.abortController) {
+    state.abortController.abort();
+    state.abortController = null;
+  }
+  if (state.currentAudio) {
+    const wasPlaying = !state.currentAudio.paused && !state.currentAudio.ended;
+    state.currentAudio.pause();
+    state.currentAudio.currentTime = 0;
+    if (markInterrupted && wasPlaying) {
+      const meta = state.currentAudio.closest(".msg-ai")?.querySelector(".msg-meta");
+      if (meta && !meta.querySelector(".pill-interrupted")) {
+        const tag = document.createElement("span");
+        tag.className = "pill pill-interrupted";
+        tag.textContent = "已被打断";
+        meta.appendChild(tag);
+      }
+    }
+    state.currentAudio = null;
+  }
+  els.bargeInBtn.hidden = true;
+}
+
 function appendAssistantMessage(data) {
   clearEmptyState();
+  stopAssistantSpeech(false);
+
   const div = document.createElement("div");
   div.className = "msg msg-ai";
   const modeLabel = data.llm.mode === "advanced" ? "高情商模式" : "基础对照模式";
@@ -133,6 +161,18 @@ function appendAssistantMessage(data) {
   `;
   els.chatMessages.appendChild(div);
   els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+
+  const audioEl = div.querySelector("audio");
+  state.currentAudio = audioEl;
+  audioEl.addEventListener("play", () => {
+    if (state.currentAudio === audioEl) els.bargeInBtn.hidden = false;
+  });
+  audioEl.addEventListener("ended", () => {
+    if (state.currentAudio === audioEl) els.bargeInBtn.hidden = true;
+  });
+  audioEl.addEventListener("pause", () => {
+    if (state.currentAudio === audioEl) els.bargeInBtn.hidden = true;
+  });
 }
 
 function updateInspector(data) {
@@ -169,16 +209,24 @@ async function sendVoiceBlob(blob) {
 
   els.recordBtnText.textContent = "处理中...";
   els.recordBtn.disabled = true;
+  state.abortController = new AbortController();
   try {
-    const resp = await fetch("/api/chat/voice", { method: "POST", body: formData });
+    const resp = await fetch("/api/chat/voice", {
+      method: "POST",
+      body: formData,
+      signal: state.abortController.signal,
+    });
     if (!resp.ok) throw new Error(await resp.text());
     const data = await resp.json();
     appendUserMessage(data.asr);
     appendAssistantMessage(data);
     updateInspector(data);
   } catch (err) {
-    alert(`语音处理失败：${err.message}`);
+    if (err.name !== "AbortError") {
+      alert(`语音处理失败：${err.message}`);
+    }
   } finally {
+    state.abortController = null;
     els.recordBtn.disabled = false;
     els.recordBtnText.textContent = "点击开始录音";
   }
@@ -195,6 +243,8 @@ function resetRecordingUI() {
 
 async function toggleRecording() {
   if (!state.isRecording) {
+    // 若 AI 正在说话或处理上轮请求，点击录音直接插嘴打断
+    stopAssistantSpeech(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       state.audioChunks = [];
@@ -236,6 +286,13 @@ async function toggleRecording() {
 
 els.recordBtn.addEventListener("click", toggleRecording);
 
+els.bargeInBtn.addEventListener("click", () => {
+  stopAssistantSpeech(true);
+  if (!state.isRecording) {
+    toggleRecording();
+  }
+});
+
 els.cancelRecordBtn.addEventListener("click", () => {
   if (!state.isRecording || !state.mediaRecorder) return;
   state.cancelRequested = true;
@@ -252,6 +309,7 @@ els.modeBtns.forEach((btn) => {
 });
 
 els.resetBtn.addEventListener("click", async () => {
+  stopAssistantSpeech(false);
   await fetch(`/api/session/reset?session_id=${encodeURIComponent(state.sessionId)}`, { method: "POST" });
   els.chatMessages.innerHTML = `<div class="empty-state"><h2>会话记忆已重置</h2><p>可以开始新一轮对话，或切换不同模式进行对比。</p></div>`;
 });
