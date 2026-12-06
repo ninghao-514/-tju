@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>高情商端对端语音对话系统</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>高情商端对端语音对话系统</h1>
+      </div>
+
+      <div class="controls-bar">
+        <span id="statusBadge" class="badge badge-demo">检测服务中...</span>
+
+        <label class="select-group">
+          <span>场景</span>
+          <select id="scenarioSelect">
+            <option value="emotional_companion">情感陪伴与疏导</option>
+            <option value="pressure_interview">压力面试模拟</option>
+            <option value="dorm_communication">寝室非暴力沟通</option>
+          </select>
+        </label>
+
+        <div class="mode-toggle" role="group" aria-label="对话模式切换">
+          <button type="button" class="mode-btn active" data-mode="advanced">高情商模式</button>
+          <button type="button" class="mode-btn" data-mode="baseline">基础对照模式</button>
+        </div>
+
+        <button id="resetBtn" class="btn-secondary" type="button">重置记忆</button>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <section class="chat-panel">
+        <div id="chatMessages" class="chat-messages">
+          <div class="empty-state">
+            <h2>点击下方按钮开始语音对话，或直接输入文字</h2>
+            <p>系统会自动识别你说话时的情绪与语气变化，先接住情绪，再用恰当的声音和内容回应你。</p>
+          </div>
+        </div>
+
+        <div class="composer">
+          <div class="voice-controls">
+            <button id="recordBtn" class="btn-record" type="button">
+              <span class="rec-indicator"></span>
+              <span id="recordBtnText">点击开始录音</span>
+            </button>
+            <button id="cancelRecordBtn" class="btn-cancel" type="button" hidden>取消录音（不上传）</button>
+            <span id="recordTimer" class="record-timer">00:00</span>
+          </div>
+
+          <form id="textForm" class="text-form">
+            <input
+              id="textInput"
+              type="text"
+              placeholder="也可以直接输入你想说的话，系统会自动感知情绪并语音回复..."
+              autocomplete="off"
+            />
+            <button type="submit" class="btn-primary">发送</button>
+          </form>
+        </div>
+      </section>
+
+      <aside class="inspector-panel">
+        <div class="card">
+          <h3>情绪与语气感知</h3>
+          <div class="metric-row">
+            <span>识别情绪</span>
+            <strong id="inspEmotion" class="tag">--</strong>
+          </div>
+          <div class="metric-row">
+            <span>情绪强度</span>
+            <strong id="inspIntensity">--</strong>
+          </div>
+          <div class="metric-row">
+            <span>语速特征</span>
+            <strong id="inspRate">--</strong>
+          </div>
+          <div class="metric-row">
+            <span>音频时长</span>
+            <strong id="inspDuration">--</strong>
+          </div>
+          <div class="instruct-box">
+            <span>声音与语气细节</span>
+            <p id="inspCues">等待语音或文字输入...</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>回应策略与语气控制</h3>
+          <div class="metric-row">
+            <span>当前模式</span>
+            <strong id="inspMode">--</strong>
+          </div>
+          <div class="metric-row">
+            <span>对话策略</span>
+            <strong id="inspStrategy">--</strong>
+          </div>
+          <div class="instruct-box">
+            <span>合成语气指令</span>
+            <p id="inspInstruct">等待对话触发...</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>各环节耗时</h3>
+          <div class="latency-grid">
+            <div class="lat-item"><span>语音识别</span><strong id="latAsr">--</strong></div>
+            <div class="lat-item"><span>对话生成</span><strong id="latLlm">--</strong></div>
+            <div class="lat-item"><span>语音合成</span><strong id="latTts">--</strong></div>
+            <div class="lat-item"><span>总耗时</span><strong id="latTotal">--</strong></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+[
+  {
+    "id": "emo_01",
+    "scenario": "emotional_companion",
+    "emotion": "sad",
+    "speech_rate": "slow_with_hesitation",
+    "text": "今天英语阅读又全错了，感觉自己每天学十几个小时一点用都没有。"
+  },
+  {
+    "id": "emo_02",
+    "scenario": "emotional_companion",
+    "emotion": "nervous",
+    "speech_rate": "fast",
+    "text": "后天就要交论文初稿了，我实验数据还没跑出来，现在心跳好快。"
+  },
+  {
+    "id": "emo_03",
+    "scenario": "emotional_companion",
+    "emotion": "angry",
+    "speech_rate": "fast",
+    "text": "小组作业永远只有我一个人在干，其他人根本不回消息，真是受够了。"
+  },
+  {
+    "id": "int_01",
+    "scenario": "pressure_interview",
+    "emotion": "nervous",
+    "speech_rate": "slow_with_hesitation",
+    "text": "呃...那个...我觉得我的抗压能力还算可以吧，大概遇到问题也能解决。"
+  },
+  {
+    "id": "int_02",
+    "scenario": "pressure_interview",
+    "emotion": "neutral",
+    "speech_rate": "normal",
+    "text": "我在上一段实习中负责后端接口开发，通过引入 Redis 缓存把 P99 延迟从 420ms 降到了 65ms。"
+  },
+  {
+    "id": "dorm_01",
+    "scenario": "dorm_communication",
+    "emotion": "angry",
+    "speech_rate": "fast",
+    "text": "室友凌晨两点还在开麦打游戏大喊大叫，我真想直接过去拔他网线！"
+  },
+  {
+    "id": "dorm_02",
+    "scenario": "dorm_communication",
+    "emotion": "sad",
+    "speech_rate": "slow_with_hesitation",
+    "text": "垃圾桶每次都是我倒，说了两次也没人管，我又不好意思撕破脸。"
+  }
+]

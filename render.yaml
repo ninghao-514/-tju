@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: high-eq-voice-agent
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DASHSCOPE_API_KEY
+        sync: false
+      - key: ASR_MODEL
+        value: qwen3-asr-flash
+      - key: LLM_MODEL
+        value: qwen-flash
+      - key: TTS_MODEL
+        value: qwen3-tts-flash
+      - key: TTS_VOICE
+        value: Cherry
+      - key: DEMO_MODE
+        value: auto
