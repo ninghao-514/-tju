@@ -30,9 +30,21 @@ class Settings:
     TTS_MODEL: str = os.getenv("TTS_MODEL", "qwen3-tts-flash")
     TTS_VOICE: str = os.getenv("TTS_VOICE", "Cherry")
 
+    # 可选：接入 Google Gemini 智能体（填入 GEMINI_API_KEY 后对话大脑自动切换为 Gemini）
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    GEMINI_BASE_URL: str = os.getenv(
+        "GEMINI_BASE_URL",
+        "https://generativelanguage.googleapis.com/v1beta/openai/",
+    )
+
     APP_HOST: str = os.getenv("APP_HOST", "127.0.0.1")
     APP_PORT: int = int(os.getenv("APP_PORT", "8000"))
     DEMO_MODE: str = os.getenv("DEMO_MODE", "auto").lower()
+
+    @property
+    def has_gemini_key(self) -> bool:
+        return bool(self.GEMINI_API_KEY and self.GEMINI_API_KEY != "your_gemini_api_key_here")
 
     @property
     def is_demo_mode(self) -> bool:

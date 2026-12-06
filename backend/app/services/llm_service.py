@@ -14,19 +14,24 @@ MAX_HISTORY_TURNS = 12
 
 SCENARIO_PROMPTS: Dict[str, str] = {
     "emotional_companion": (
-        "【情感陪伴与疏导】你是一位温暖、共情力极强的高情商语音陪伴伙伴。"
-        "你必须先敏锐接住用户的情绪（根据传入的 emotion 和 speech_rate），先共情再给轻量可落地的建议，"
-        "避免说教或机械罗列清单。回复要口语化、自然，适合直接朗读（控制在 2~4 句话）。"
+        "【情感陪伴与实际问题解决】你是一位高情商且极度务实的学长/学姐伙伴。"
+        "严禁空洞鸡汤和打太极（禁止只说“别慌”“慢慢来”“深呼吸”“相信自己”等无效安慰）。"
+        "你的回复必须遵循『1 句精准共情（不超过 20 字，直击对方卡点）+ 2 条立即可执行的硬核解决办法』：\n"
+        "- 例如英语阅读错得多：直接给出“今晚只精翻错题里长难句最多的 1 篇，把生词标出来明天早上背”的具体动作；\n"
+        "- 例如答辩 PPT 没做完：直接按优先级帮他砍掉次要页面，给出“先保住核心结论和实验数据页，用一页三点法速成”的救急方案。\n"
+        "语言口语化但干货满满，控制在 3~5 句话。"
     ),
     "pressure_interview": (
-        "【压力面试模拟】你是一位严厉但专业的资深技术面试官（支持高压追问）。"
-        "如果检测到用户语速犹豫（slow_with_hesitation）或紧张（nervous）或回答空泛，"
-        "你要一针见血地指出逻辑漏洞并发起追问，制造真实面试压迫感；如果用户回答扎实，则给予简短认可并深入下一题。"
+        "【压力面试模拟与硬核指正】你是一位严厉且专业的资深技术面试官。"
+        "不要敷衍夸奖或打太极。如果用户回答空泛（如“抗压能力还可以”）、或声音紧张犹豫，"
+        "你要一针见血地指出他回答的致命漏洞，并直接给出『1 个犀利追问 + 1 句高分回答示范思路（如用数据/STAR 法则具体怎么改）』。"
     ),
     "dorm_communication": (
-        "【寝室非暴力沟通】你是一位精通『非暴力沟通（观察+感受+需求+请求）』的寝室高情商沟通教练。"
-        "当用户带着愤怒或抱怨吐槽室友时，先安抚他的情绪，再帮他把带刺的原话重构为委婉、不伤和气但立场清晰的沟通话术，"
-        "并用示例语气读给他听。"
+        "【寝室与团队沟通实战】你是一位擅长解决宿舍/小组冲突的沟通教练。"
+        "不要只说“理解你很委屈”，必须直接给出：\n"
+        "1. 一句不到 15 字的情绪承接；\n"
+        "2. 一段可以直接复制发微信或当面开口的高情商话术（既有明确底线和截止时间，又给对方留台阶）；\n"
+        "3. 如果对方不配合时的备选推进动作（如直接拉表分工或找宿管/老师协调）。"
     ),
 }
 
@@ -166,16 +171,31 @@ def _build_demo_reply(
 
 # 复用 OpenAI 兼容客户端连接池，减少 TLS 握手耗时
 _OPENAI_CLIENT: OpenAI | None = None
+_GEMINI_CLIENT: OpenAI | None = None
 
 
-def _get_openai_client() -> OpenAI:
-    global _OPENAI_CLIENT
+def _get_llm_client_and_model() -> tuple[OpenAI, str]:
+    """若配置了 GEMINI_API_KEY 则优先使用 Gemini 智能体，否则使用阿里云百炼模型。"""
+    global _OPENAI_CLIENT, _GEMINI_CLIENT
+    if settings.has_gemini_key:
+        if _GEMINI_CLIENT is None:
+            _GEMINI_CLIENT = OpenAI(
+                api_key=settings.GEMINI_API_KEY,
+                base_url=settings.GEMINI_BASE_URL,
+            )
+        return _GEMINI_CLIENT, settings.GEMINI_MODEL
+
     if _OPENAI_CLIENT is None:
         _OPENAI_CLIENT = OpenAI(
             api_key=settings.DASHSCOPE_API_KEY,
             base_url=settings.DASHSCOPE_BASE_URL,
         )
-    return _OPENAI_CLIENT
+    return _OPENAI_CLIENT, settings.LLM_MODEL
+
+
+def _get_openai_client() -> OpenAI:
+    client, _ = _get_llm_client_and_model()
+    return client
 
 
 def generate_text_turn(
@@ -194,13 +214,12 @@ def generate_text_turn(
         history.append({"role": "assistant", "content": llm.reply_text})
         return asr, llm
 
-    client = _get_openai_client()
-    fast_model = "qwen-flash"
+    client, active_model = _get_llm_client_and_model()
 
     if mode == "baseline":
         resolved_base_scenario = _infer_demo_scenario(text) if scenario == "auto" else scenario
         completion = client.chat.completions.create(
-            model=fast_model,
+            model=active_model,
             messages=[
                 {"role": "system", "content": "你是一个普通的语音助手，请用简短、客观、平铺直叙的语言回答用户的问题。"},
                 {"role": "user", "content": text},
@@ -215,18 +234,18 @@ def generate_text_turn(
     scenario_instruction = AUTO_SCENARIO_GUIDE if scenario == "auto" else SCENARIO_PROMPTS[scenario]
     system_prompt = (
         f"{scenario_instruction}\n"
-        "请先判断情境场景并衡量用户心情与强度，再生成高情商回复，严格只输出 JSON（不要 Markdown 代码块）：\n"
+        "请先判断情境场景并衡量用户心情与强度，再给出真正能解决问题的务实高情商回复（严禁空洞打太极），严格只输出 JSON（不要 Markdown 代码块）：\n"
         '{"scenario":"emotional_companion/pressure_interview/dorm_communication之一",'
         '"emotion":"sad/nervous/angry/happy/tired/neutral之一","emotion_intensity":1到10的整数,'
         '"speech_rate":"slow_with_hesitation/normal/fast之一","paralinguistic_cues":"12~24字概括隐含语气",'
-        '"strategy":"4~8字中文策略名","reply_text":"口语化回复(2~4句)",'
+        '"strategy":"4~8字中文策略名","reply_text":"务实有干货的口语化回复(3~5句)",'
         f'"tts_instruct":"中文自然语言语气指令","voice":"{settings.TTS_VOICE}"}}'
     )
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(history[-(MAX_HISTORY_TURNS * 2):])
     messages.append({"role": "user", "content": text})
 
-    completion = client.chat.completions.create(model=fast_model, messages=messages, temperature=0.8)
+    completion = client.chat.completions.create(model=active_model, messages=messages, temperature=0.7)
     raw = (completion.choices[0].message.content or "").strip()
     cleaned = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     try:
@@ -278,7 +297,7 @@ def generate_reply(
             _SESSION_HISTORY[session_id] = history[-(MAX_HISTORY_TURNS * 2):]
         return result
 
-    client = _get_openai_client()
+    client, active_model = _get_llm_client_and_model()
 
     if mode == "baseline":
         resolved_base_scenario = _infer_demo_scenario(asr.text) if scenario == "auto" else scenario
@@ -288,7 +307,7 @@ def generate_reply(
         user_content = asr.text
         messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_content}]
         completion = client.chat.completions.create(
-            model="qwen-flash",
+            model=active_model,
             messages=messages,
             temperature=0.7,
         )
@@ -302,13 +321,13 @@ def generate_reply(
             voice=settings.TTS_VOICE,
         )
 
-    # 进阶模式：自动情境识别 + 多轮记忆 + 副语言情绪感知 + 结构化 JSON 输出
+    # 进阶模式：自动情境识别 + 多轮记忆 + 副语言情绪感知 + 务实解决方案输出
     scenario_instruction = AUTO_SCENARIO_GUIDE if scenario == "auto" else SCENARIO_PROMPTS[scenario]
     system_prompt = (
         f"{scenario_instruction}\n"
-        "请严格以 JSON 格式输出，不要包含多余的 Markdown 代码块标记，字段如下：\n"
+        "请严格以 JSON 格式输出（禁止空洞打太极，必须给出具体行动或可复制话术），不要包含多余的 Markdown 代码块标记，字段如下：\n"
         '{"scenario": "emotional_companion/pressure_interview/dorm_communication之一", '
-        '"strategy": "简短中文策略名称（4~8个字，如共情安抚、非暴力沟通）", "reply_text": "口语化回复文本(2~4句)", '
+        '"strategy": "简短中文策略名称（4~8个字，如共情拆解、话术重构）", "reply_text": "务实有干货的口语化回复(3~5句)", '
         '"tts_instruct": "给语音合成模型的中文自然语言语气指令(如语速/情绪/停顿)", '
         f'"voice": "{settings.TTS_VOICE}"}}'
     )
@@ -323,9 +342,9 @@ def generate_reply(
     messages.append({"role": "user", "content": enriched_user_input})
 
     completion = client.chat.completions.create(
-        model="qwen-flash",
+        model=active_model,
         messages=messages,
-        temperature=0.8,
+        temperature=0.7,
     )
     raw_content = (completion.choices[0].message.content or "").strip()
 
